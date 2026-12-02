@@ -4,6 +4,10 @@
 
 ## Unsorted
 
+## Done
+
+Auth stuff
+
 ## WIP
 
 Auth stuff
@@ -22,6 +26,10 @@ Auth stuff
 1. add to personal list
 
 ## Mid
+
+1. look into firm service controller divide
+1. look into dao/repository divide
+1. figure out how to test all of this
 
 1. figure out better testing strategy
 1. 'create movie' page(not wire ability to add to list)

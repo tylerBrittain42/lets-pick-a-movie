@@ -1,9 +1,14 @@
 package main
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
+
+	"github.com/tylerBrittain42/lets-pick-a-movie/internal/auth"
+	"github.com/tylerBrittain42/lets-pick-a-movie/internal/database"
 )
 
 func handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -14,8 +19,9 @@ func handleGetRegisterUser(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, "static/register.html")
 }
 
-func handlePostRegisterUser(w http.ResponseWriter, r *http.Request) {
+func (app *application) handlePostRegisterUser(w http.ResponseWriter, r *http.Request) {
 
+	// Parse
 	err := r.ParseForm()
 	if err != nil {
 		log.Printf("Unable to parse form: %s", err)
@@ -33,7 +39,31 @@ func handlePostRegisterUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Write([]byte("made it"))
+	hPassword, err := auth.HashPassword(pPassword)
+	if err != nil {
+		http.Error(w, "unable to hash pw", http.StatusInternalServerError)
+		return
+	}
+
+	// Validate
+	_, err = app.queries.GetUser(r.Context(), pUser)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, "unable to query server", http.StatusInternalServerError)
+		return
+	}
+	if err == nil {
+		http.Error(w, "user already exists", http.StatusConflict)
+		return
+	}
+
+	// Create
+	_, err = app.queries.CreateUser(r.Context(), database.CreateUserParams{Name: pUser, Password: hPassword})
+	if err != nil {
+		http.Error(w, fmt.Sprintf("unable to create user %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	http.Redirect(w, r, "/users/login", http.StatusPermanentRedirect)
 
 }
 

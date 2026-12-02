@@ -43,7 +43,7 @@ func main() {
 	users := http.NewServeMux()
 	users.HandleFunc("GET /login", handleLogin)
 	users.HandleFunc("GET /register", handleGetRegisterUser)
-	users.HandleFunc("POST /register", handlePostRegisterUser)
+	users.HandleFunc("POST /register", app.handlePostRegisterUser)
 	users.HandleFunc("GET /{userName}", handleUserProfile)
 	users.HandleFunc("GET /compare", handleOverlap)
 
@@ -94,12 +94,12 @@ func middlewareLogReq(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec := statusRecorder{w, http.StatusOK}
 		next.ServeHTTP(&rec, r)
-		reqInfo := (fmt.Sprintf("%s %s status:%d", r.Method, r.URL.RequestURI(), rec.status))
+		reqInfo := fmt.Sprintf("%s %s status:%d", r.Method, r.URL.RequestURI(), rec.status)
 		fmt.Printf("Handled: %s\n", reqInfo)
 	})
 }
 
 type application struct {
-	queries  *database.Queries
+	queries  database.Querier
 	platform string
 }
