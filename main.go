@@ -12,6 +12,7 @@ import (
 
 	"github.com/joho/godotenv"
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/database"
+	"github.com/tylerBrittain42/lets-pick-a-movie/internal/server"
 )
 
 type statusRecorder struct {
@@ -30,7 +31,6 @@ func main() {
 	// todo: add these to plan
 	port := os.Getenv("PORT")
 	dbUrl := os.Getenv("DATABASE_URL")
-	platform := os.Getenv("PLATFORM")
 
 	fmt.Print(dbUrl)
 	db, err := sql.Open("sqlite", dbUrl)
@@ -38,14 +38,14 @@ func main() {
 		log.Fatalf("Cannot access sqlite %v\n", err)
 	}
 	dbQueries := database.New(db)
-	app := application{queries: dbQueries, platform: platform}
+	s := server.New(dbQueries)
 
 	server := &http.Server{
 		Addr:         ":" + port,
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 90 * time.Second,
 		IdleTimeout:  120 * time.Second,
-		Handler:      middlewareLogReq(mux),
+		Handler:      middlewareLogReq(s),
 	}
 
 	log.Printf("Serving on port %s\n", port)
