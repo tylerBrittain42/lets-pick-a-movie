@@ -1,4 +1,4 @@
-package main
+package server
 
 // AI generated file for the most part
 
@@ -52,7 +52,7 @@ func (f *fakeQuerier) GetMovies(ctx context.Context) ([]database.GetMoviesRow, e
 func TestIntendedCase(t *testing.T) {
 	// A brand-new user: the real DB returns sql.ErrNoRows when GetUser finds nothing.
 	fake := &fakeQuerier{getUserErr: sql.ErrNoRows}
-	app := application{queries: fake, platform: "dev"}
+	app := application{queries: fake}
 
 	form := url.Values{}
 	form.Set("user", "user1")
@@ -160,7 +160,7 @@ func TestRegisterUserRejected(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			app := application{queries: tc.fake, platform: "dev"}
+			app := application{queries: tc.fake}
 
 			form := url.Values{}
 			form.Set("user", tc.user)
@@ -228,7 +228,7 @@ func TestRegisterUserBadRequestBody(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &fakeQuerier{getUserErr: sql.ErrNoRows}
-			app := application{queries: fake, platform: "dev"}
+			app := application{queries: fake}
 
 			req := httptest.NewRequest(http.MethodPost, "/users/register", strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", tc.contentType)
