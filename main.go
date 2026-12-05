@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -19,7 +20,7 @@ import (
 
 func run(ctx context.Context, env func(string) string) error {
 
-	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt)
+	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
 	port := env("PORT")
@@ -36,10 +37,6 @@ func run(ctx context.Context, env func(string) string) error {
 		return fmt.Errorf("cannot access sqlite: %w", err)
 	}
 	defer db.Close()
-	defer func() {
-		fmt.Print("defer ran\n")
-
-	}()
 
 	err = db.PingContext(ctx)
 	if err != nil {
@@ -71,6 +68,7 @@ func run(ctx context.Context, env func(string) string) error {
 		// skipping shutdown context because this only occurs when the server fails to start
 		return fmt.Errorf("server error: %w", err)
 	case <-ctx.Done():
+		cancel()
 	}
 
 	log.Printf("shutting down due to: %v\n", context.Cause(ctx))
