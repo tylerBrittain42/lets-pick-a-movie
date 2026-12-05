@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log"
@@ -8,34 +9,38 @@ import (
 	"os"
 	"time"
 
-	_ "modernc.org/sqlite"
-
 	"github.com/joho/godotenv"
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/database"
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/server"
+	_ "modernc.org/sqlite"
 )
 
-func main() {
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatalf("Error loading .env file: %v", err.Error())
+func run(ctx context.Context, env func(string) string) error {
+
+	port := env("PORT")
+	if port == "" {
+		return fmt.Errorf("PORT is not set")
+	}
+	dbUrl := env("DATABASE_URL")
+	if dbUrl == "" {
+		return fmt.Errorf("DATABASE_URL is not configured")
 	}
 
-	//todo: add something to handle unset env
-	// todo: add local mem fallback
-	// todo: add these to plan
-	port := os.Getenv("PORT")
-	dbUrl := os.Getenv("DATABASE_URL")
-
-	fmt.Print(dbUrl)
 	db, err := sql.Open("sqlite", dbUrl)
 	if err != nil {
-		log.Fatalf("Cannot access sqlite %v\n", err)
+		return fmt.Errorf("cannot access sqlite: %w", err)
 	}
+	defer db.Close()
+
+	err = db.PingContext(ctx)
+	if err != nil {
+		return fmt.Errorf("unable to ping database: %w", err)
+	}
+
 	dbQueries := database.New(db)
 	s := server.New(dbQueries)
 
-	server := &http.Server{
+	httpServer := &http.Server{
 		Addr:         ":" + port,
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 90 * time.Second,
@@ -44,5 +49,20 @@ func main() {
 	}
 
 	log.Printf("Serving on port %s\n", port)
-	log.Fatal(server.ListenAndServe())
+	return httpServer.ListenAndServe()
+}
+
+func main() {
+	ctx := context.Background()
+
+	err := godotenv.Load()
+	if err != nil {
+		log.Fatalf("error loading .env file: %s", err.Error())
+	}
+
+	err = run(ctx, os.Getenv)
+	if err != nil {
+		fmt.Fprintf(os.Stdout, "%s\n", err)
+		os.Exit(1)
+	}
 }
