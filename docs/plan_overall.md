@@ -6,18 +6,18 @@
 
 ## Done
 
-Auth stuff
+- Auth stuff
+  - user create page
 
 ## WIP
 
-Auth stuff
-
-- user create page
 - user login page
-- user database hash
-- post handler for login
-- session stuff
-- test with a private page
+
+- Auth stuff
+  - user database hash
+  - post handler for login
+  - session stuff
+  - test with a private page
 
 ## High
 

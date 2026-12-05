@@ -10,9 +10,12 @@ func New(
 	queries database.Querier,
 ) http.Handler {
 	mux := http.NewServeMux()
-
 	addRoutes(mux, queries)
-	return mux
+
+	var handler http.Handler = mux
+	handler = middlewareLogReq(handler)
+
+	return handler
 }
 
 func handleHome(w http.ResponseWriter, r *http.Request) {
