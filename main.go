@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -16,6 +18,9 @@ import (
 )
 
 func run(ctx context.Context, env func(string) string) error {
+
+	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt)
+	defer cancel()
 
 	port := env("PORT")
 	if port == "" {
@@ -31,6 +36,10 @@ func run(ctx context.Context, env func(string) string) error {
 		return fmt.Errorf("cannot access sqlite: %w", err)
 	}
 	defer db.Close()
+	defer func() {
+		fmt.Print("defer ran\n")
+
+	}()
 
 	err = db.PingContext(ctx)
 	if err != nil {
@@ -48,8 +57,29 @@ func run(ctx context.Context, env func(string) string) error {
 		Handler:      s,
 	}
 
-	log.Printf("Serving on port %s\n", port)
-	return httpServer.ListenAndServe()
+	errChan := make(chan error, 1)
+	go func() {
+		log.Printf("Serving on port %s\n", port)
+		err := httpServer.ListenAndServe()
+		if !errors.Is(err, http.ErrServerClosed) {
+			errChan <- err
+		}
+	}()
+
+	select {
+	case err = <-errChan:
+		// skipping shutdown context because this only occurs when the server fails to start
+		return fmt.Errorf("server error: %w", err)
+	case <-ctx.Done():
+	}
+
+	log.Printf("shutting down due to: %v\n", context.Cause(ctx))
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer shutdownCancel()
+
+	err = httpServer.Shutdown(shutdownCtx)
+	return err
 }
 
 func main() {
