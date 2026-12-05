@@ -61,3 +61,15 @@ what to research, not a solution.
 - **Research:** `errors.Is` with `sql.ErrNoRows`. `handlePostRegisterUser` already
   does this, so use it as your example. Also: should the 404 page be a templ page rather than plain text?
 - [ ] Fixed
+
+### 7. Send logs to stderr, not stdout
+- **Where:** `internal/server/middleware.go` (`fmt.Printf` request logs), `main.go` / `run`
+  (startup and error messages), and the error `main` prints when `run` fails
+- **What happens:** logs are written to **stdout** for now (a deliberate choice). Logs and errors are
+  diagnostics, so by convention they belong on **stderr**: they stay visible when stdout is
+  redirected or piped, and tools like systemd and Docker expect them there.
+- **Note:** the `log` package writes to **stderr by default**, so `log.*` calls aren't on stdout
+  unless you've changed that. Check with `go run . 2>/dev/null` (shows only stdout).
+- **When:** Step 5 of `plan_http_refactor.md`, when switching to `log/slog`. Choose the output
+  when creating the logger, and pass `stderr` into `run` as an `io.Writer` (as the article does).
+- [ ] Fixed
