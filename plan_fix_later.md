@@ -34,7 +34,7 @@ what to research, not a solution.
   so it runs into the next log line). Fine for local SQLite, but a bad habit if it
   ever becomes a real DB URL with credentials.
 - **Research:** already in `plan_http_refactor.md` Step 3. Remove it when writing `run`.
-- [ ] Fixed
+- [x] Fixed (removed in Step 3)
 
 ### 4. Internal error details sent to the client
 - **Where:** `internal/server/handle_user.go:62`, the response body includes `err`
