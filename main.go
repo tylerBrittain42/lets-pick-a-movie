@@ -15,11 +15,6 @@ import (
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/server"
 )
 
-type statusRecorder struct {
-	http.ResponseWriter
-	status int
-}
-
 func main() {
 	err := godotenv.Load()
 	if err != nil {
@@ -45,23 +40,9 @@ func main() {
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 90 * time.Second,
 		IdleTimeout:  120 * time.Second,
-		Handler:      middlewareLogReq(s),
+		Handler:      s,
 	}
 
 	log.Printf("Serving on port %s\n", port)
 	log.Fatal(server.ListenAndServe())
-}
-
-func (rec *statusRecorder) WriteHeader(code int) {
-	rec.status = code
-	rec.ResponseWriter.WriteHeader(code)
-}
-
-func middlewareLogReq(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rec := statusRecorder{w, http.StatusOK}
-		next.ServeHTTP(&rec, r)
-		reqInfo := fmt.Sprintf("%s %s status:%d", r.Method, r.URL.RequestURI(), rec.status)
-		fmt.Printf("Handled: %s\n", reqInfo)
-	})
 }

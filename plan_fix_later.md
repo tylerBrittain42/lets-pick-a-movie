@@ -1,0 +1,54 @@
+# Fix later
+
+Bugs and issues noticed during the HTTP refactor. Each entry has a hint for
+what to research, not a solution.
+
+---
+
+## Bugs
+
+### 1. `handleAllMovies` panics with fewer than 10 movies
+- **Where:** `internal/server/handle_movie.go:41`, `movies[:10]`
+- **What happens:** if the query returns fewer than 10 movies, slicing to `[:10]`
+  is out of range and the request panics.
+- **Research:** Go slice bounds rules. The `todo: paginate movies` comment
+  above the handler is related, since pagination would replace the hardcoded 10.
+- [ ] Fixed
+
+### 2. Register redirect re-sends the POST (308) → 405
+- **Where:** `internal/server/handle_user.go:66`, `http.StatusPermanentRedirect`
+- **What happens:** a 308 tells the browser to repeat the **same method**, so
+  after a successful register it sends a **POST** to `/users/login`, which only
+  has a `GET` route. The user sees 405 Method Not Allowed.
+- **Research:** "Post/Redirect/Get" pattern, HTTP `303 See Other` vs `302` vs `307`/`308`.
+- **Note:** `handle_user_test.go:70-71` asserts on 308, so the test needs updating too.
+- [ ] Fixed
+
+---
+
+## Smaller issues
+
+### 3. DB connection string printed at startup
+- **Where:** `main.go:30`, `fmt.Print(dbUrl)`
+- **What happens:** prints the connection string on every start (and has no newline,
+  so it runs into the next log line). Fine for local SQLite, but a bad habit if it
+  ever becomes a real DB URL with credentials.
+- **Research:** already in `plan_http_refactor.md` Step 3. Remove it when writing `run`.
+- [ ] Fixed
+
+### 4. Internal error details sent to the client
+- **Where:** `internal/server/handle_user.go:62`, the response body includes `err`
+- **What happens:** raw database error text goes to the browser. That's useful when
+  debugging, but it leaks internals and confuses users.
+- **Research:** log the detailed error on the server side and return a generic message
+  (ties in with `log/slog` in Step 5).
+- [ ] Fixed
+
+### 5. Usernames can collide with fixed routes
+- **Where:** `internal/server/routes.go`, where `GET /{userName}` sits next to
+  `GET /login`, `GET /register` and `GET /compare` under `/users/`
+- **What happens:** the routing works (the most specific pattern wins), but a user
+  named `login`, `register` or `compare` could never reach their own profile page.
+- **Research:** "reserved usernames", or give profiles their own URL prefix. Decide
+  before registration goes live.
+- [ ] Fixed
