@@ -52,7 +52,6 @@ func (f *fakeQuerier) GetMovies(ctx context.Context) ([]database.GetMoviesRow, e
 func TestIntendedCase(t *testing.T) {
 	// A brand-new user: the real DB returns sql.ErrNoRows when GetUser finds nothing.
 	fake := &fakeQuerier{getUserErr: sql.ErrNoRows}
-	app := application{queries: fake}
 
 	form := url.Values{}
 	form.Set("user", "user1")
@@ -63,7 +62,8 @@ func TestIntendedCase(t *testing.T) {
 
 	w := httptest.NewRecorder()
 
-	app.handlePostRegisterUser(w, req)
+	handler := handlePostRegisterUser(fake)
+	handler.ServeHTTP(w, req)
 	res := w.Result()
 
 	// Response: redirected to the login page
@@ -160,7 +160,6 @@ func TestRegisterUserRejected(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			app := application{queries: tc.fake}
 
 			form := url.Values{}
 			form.Set("user", tc.user)
@@ -171,7 +170,8 @@ func TestRegisterUserRejected(t *testing.T) {
 
 			w := httptest.NewRecorder()
 
-			app.handlePostRegisterUser(w, req)
+			handler := handlePostRegisterUser(tc.fake)
+			handler.ServeHTTP(w, req)
 			res := w.Result()
 
 			if res.StatusCode != tc.wantStatus {
@@ -228,14 +228,14 @@ func TestRegisterUserBadRequestBody(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &fakeQuerier{getUserErr: sql.ErrNoRows}
-			app := application{queries: fake}
 
 			req := httptest.NewRequest(http.MethodPost, "/users/register", strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", tc.contentType)
 
 			w := httptest.NewRecorder()
 
-			app.handlePostRegisterUser(w, req)
+			handler := handlePostRegisterUser(fake)
+			handler.ServeHTTP(w, req)
 			res := w.Result()
 
 			if res.StatusCode != tc.wantStatus {

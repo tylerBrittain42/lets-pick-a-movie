@@ -52,3 +52,12 @@ what to research, not a solution.
 - **Research:** "reserved usernames", or give profiles their own URL prefix. Decide
   before registration goes live.
 - [ ] Fixed
+
+### 6. Missing movie returns 500 instead of 404
+- **Where:** `internal/server/handle_movie.go`, `handleSingleMovie`, where the `GetMovie` error is handled
+- **What happens:** when no movie matches, `GetMovie` returns `sql.ErrNoRows`, and the
+  handler treats it like any other failure and answers **500 Internal Server Error**.
+  "Not found" should be **404**, and only real DB failures should be 500.
+- **Research:** `errors.Is` with `sql.ErrNoRows`. `handlePostRegisterUser` already
+  does this, so use it as your example. Also: should the 404 page be a templ page rather than plain text?
+- [ ] Fixed
