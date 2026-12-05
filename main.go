@@ -1,67 +1,96 @@
 package main
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
-
-	_ "modernc.org/sqlite"
 
 	"github.com/joho/godotenv"
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/database"
+	"github.com/tylerBrittain42/lets-pick-a-movie/internal/server"
+	_ "modernc.org/sqlite"
 )
 
-type statusRecorder struct {
-	http.ResponseWriter
-	status int
-}
+func run(ctx context.Context, env func(string) string) error {
 
-func main() {
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatalf("Error loading .env file: %v", err.Error())
+	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	port := env("PORT")
+	if port == "" {
+		return fmt.Errorf("PORT is not set")
+	}
+	dbUrl := env("DATABASE_URL")
+	if dbUrl == "" {
+		return fmt.Errorf("DATABASE_URL is not configured")
 	}
 
-	//todo: add something to handle unset env
-	// todo: add local mem fallback
-	// todo: add these to plan
-	port := os.Getenv("PORT")
-	dbUrl := os.Getenv("DATABASE_URL")
-	platform := os.Getenv("PLATFORM")
-
-	fmt.Print(dbUrl)
 	db, err := sql.Open("sqlite", dbUrl)
 	if err != nil {
-		log.Fatalf("Cannot access sqlite %v\n", err)
+		return fmt.Errorf("cannot access sqlite: %w", err)
 	}
-	dbQueries := database.New(db)
-	app := application{queries: dbQueries, platform: platform}
+	defer db.Close()
 
-	server := &http.Server{
+	err = db.PingContext(ctx)
+	if err != nil {
+		return fmt.Errorf("unable to ping database: %w", err)
+	}
+
+	dbQueries := database.New(db)
+	s := server.New(dbQueries)
+
+	httpServer := &http.Server{
 		Addr:         ":" + port,
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 90 * time.Second,
 		IdleTimeout:  120 * time.Second,
-		Handler:      middlewareLogReq(mux),
+		Handler:      s,
 	}
 
-	log.Printf("Serving on port %s\n", port)
-	log.Fatal(server.ListenAndServe())
+	errChan := make(chan error, 1)
+	go func() {
+		log.Printf("Serving on port %s\n", port)
+		err := httpServer.ListenAndServe()
+		if !errors.Is(err, http.ErrServerClosed) {
+			errChan <- err
+		}
+	}()
+
+	select {
+	case err = <-errChan:
+		// skipping shutdown context because this only occurs when the server fails to start
+		return fmt.Errorf("server error: %w", err)
+	case <-ctx.Done():
+		cancel()
+	}
+
+	log.Printf("shutting down due to: %v\n", context.Cause(ctx))
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer shutdownCancel()
+
+	err = httpServer.Shutdown(shutdownCtx)
+	return err
 }
 
-func (rec *statusRecorder) WriteHeader(code int) {
-	rec.status = code
-	rec.ResponseWriter.WriteHeader(code)
-}
+func main() {
+	ctx := context.Background()
 
-func middlewareLogReq(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rec := statusRecorder{w, http.StatusOK}
-		next.ServeHTTP(&rec, r)
-		reqInfo := fmt.Sprintf("%s %s status:%d", r.Method, r.URL.RequestURI(), rec.status)
-		fmt.Printf("Handled: %s\n", reqInfo)
-	})
+	err := godotenv.Load()
+	if err != nil {
+		log.Fatalf("error loading .env file: %s", err.Error())
+	}
+
+	err = run(ctx, os.Getenv)
+	if err != nil {
+		fmt.Fprintf(os.Stdout, "%s\n", err)
+		os.Exit(1)
+	}
 }

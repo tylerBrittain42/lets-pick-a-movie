@@ -19,18 +19,19 @@ should pass before moving on. Use compiler errors as a to-do list.
 
 Article section: _"The `NewServer` constructor"_ and _"Map the entire API surface in `routes.go`"_.
 
-- [ ] Pick a package name that says what it provides (avoid `handlers`, `utils`).
-- [ ] `NewServer`: dependencies in, `http.Handler` out. It creates the mux,
-      calls `addRoutes`, then wraps the mux in middleware.
-- [ ] `routes.go` / `addRoutes`: every route in one file. It returns nothing.
+- [x] Pick a package name that says what it provides (avoid `handlers`, `utils`). → `internal/server`
+- [x] `NewServer`: dependencies in, `http.Handler` out. It creates the mux,
+      calls `addRoutes`, then wraps the mux in middleware. → `server.New`
+- [x] `routes.go` / `addRoutes`: every route in one file. It returns nothing.
       Anything that can fail belongs in `run`.
-- [ ] Move handler files with `git mv` (keeps history) and update `package` lines.
+- [x] Move handler files with `git mv` (keeps history) and update `package` lines.
 - [ ] Decide where `handleHome`, `handleUploadCsv`, `handleOverlap`,
       `middlewareLogReq`, `statusRecorder`, `responseHelper.go` go.
-- [ ] **Use Go 1.22+ mux patterns throughout** (`"POST /users/register"`, `{name}`, `{$}`).
+      → All moved except **`responseHelper.go`**, still in the repo root (`package main`, only a comment). Move or delete it.
+- [x] **Use Go 1.22+ mux patterns throughout** (`"POST /users/register"`, `{name}`, `{$}`).
       **Decision:** keep the nested `users`/`movies` muxes with `StripPrefix`,
-      or flatten to one mux with full paths so the whole API is visible in one place?
-- [ ] Test file: `server` or `server_test` package? Look at what it accesses.
+      or flatten to one mux with full paths so the whole API is visible in one place? → kept nested
+- [x] Test file: `server` or `server_test` package? Look at what it accesses. → `server`
 
 Questions:
 
@@ -41,12 +42,12 @@ Questions:
 
 Article section: _"Maker funcs return the handler"_.
 
-- [ ] Each handler becomes a function that takes its dependencies and returns `http.Handler`.
-- [ ] Start with the dependency-free stubs (`handleHome`, `handleOverlap`) for practice.
-- [ ] Then `handlePostRegisterUser`, `handleSingleMovie`, `handleAllMovies`: they take a
+- [x] Each handler becomes a function that takes its dependencies and returns `http.Handler`.
+- [x] Start with the dependency-free stubs (`handleHome`, `handleOverlap`) for practice.
+- [x] Then `handlePostRegisterUser`, `handleSingleMovie`, `handleAllMovies`: they take a
       `database.Querier` argument instead of reading `app.queries`.
-- [ ] Remove the `application` struct once nothing uses it.
-- [ ] Update `handle_user_test.go`: pass `fakeQuerier` as an argument instead of
+- [x] Remove the `application` struct once nothing uses it.
+- [x] Update `handle_user_test.go`: pass `fakeQuerier` as an argument instead of
       setting a struct field.
 
 Remember: shared closure data is read-only. Writes need a mutex, and program state belongs in the DB.
@@ -55,13 +56,14 @@ Remember: shared closure data is read-only. Writes need a mutex, and program sta
 
 Article section: _"`func main()` only calls `run()`"_.
 
-- [ ] `run` takes OS-level inputs as arguments (`ctx`, `getenv`, stdout/stderr, args) and returns an `error`.
-- [ ] `main`: build the context, call `run`, print the error and `os.Exit(1)` on failure.
-- [ ] Inside `run`: load config through the injected `getenv`, open the DB, call `NewServer`,
-      build the `http.Server` (port, timeouts).
-- [ ] Replace `log.Fatal` calls. They exit the process and make `run` untestable.
-- [ ] **Decision:** where does `godotenv.Load()` live once `getenv` is injected?
-- [ ] Remove `fmt.Print(dbUrl)`. It prints connection details to stdout.
+- [x] `run` takes OS-level inputs as arguments (`ctx`, `getenv`, stdout/stderr, args) and returns an `error`.
+      → `ctx` + `env` for now; `stderr` comes in Step 5.2; `args` not needed (no flags).
+- [x] `main`: build the context, call `run`, print the error and `os.Exit(1)` on failure.
+- [x] Inside `run`: load config through the injected `getenv`, open the DB, call `NewServer`,
+      build the `http.Server` (port, timeouts). Also: empty `PORT`/`DATABASE_URL` checks, `db.PingContext`.
+- [x] Replace `log.Fatal` calls. They exit the process and make `run` untestable.
+- [x] **Decision:** where does `godotenv.Load()` live once `getenv` is injected? → `main`, before `run`
+- [x] Remove `fmt.Print(dbUrl)`. It prints connection details to stdout.
 
 Article typo to ignore: the `main` snippet calls `run(ctx, os.Getenv, os.Stderr)`,
 which doesn't match the `run` signature shown just above it.
@@ -70,22 +72,46 @@ which doesn't match the `run` signature shown just above it.
 
 Article section: _"Gracefully shutting down"_.
 
-- [ ] `signal.NotifyContext` inside `run` (not `main`).
-- [ ] `ListenAndServe` in a goroutine; `http.Server.Shutdown` with a timeout when ctx is done.
-- [ ] Question: why can't `ListenAndServe` stay on the main goroutine?
+- [x] `signal.NotifyContext` inside `run` (not `main`). → SIGINT + SIGTERM
+- [x] `ListenAndServe` in a goroutine; `http.Server.Shutdown` with a timeout when ctx is done.
+      → error channel (buffer 1) + `select`; `ErrServerClosed` ignored; early `stop()` so a second Ctrl+C force-quits
+- [x] Question: why can't `ListenAndServe` stay on the main goroutine?
 
-## Step 5: Modernize middleware (newer Go)
+## Step 5: Structured logging with `log/slog`
 
-Article section: _"The adapter pattern for middleware"_. `middlewareLogReq` already has this shape.
+Article sections: _"The adapter pattern for middleware"_, _"Sometimes I return the middleware"_.
+Goal: one logger, structured fields, levels, all output on **stderr**.
+Also closes `plan_fix_later.md` #4 (internal errors sent to client) and #7 (logs to stderr).
 
-- [ ] **`log/slog`** (Go 1.21+): replace `fmt.Printf` in the logging middleware with
-      structured logging. Pass the logger in as a dependency, as the article does with its `*Logger`.
-- [ ] **`http.CrossOriginProtection`** (Go 1.25+): we accept HTML form POSTs,
-      so CSRF applies. Wrap the mux with it in `NewServer`. The article doesn't cover this
-      because its examples are JSON APIs.
-- [ ] Decide middleware order. Which wraps which, and why does it matter?
+- [ ] **5.1 Read:** go.dev blog "Structured Logging with slog"; `log/slog` docs for `slog.New`,
+      `NewTextHandler` vs `NewJSONHandler`, `Info`/`Error`, key-value fields.
+      Prediction: what's the difference between a slog **Logger** and a **Handler**?
+- [ ] **5.2 Logger in `run`:** add a `stderr io.Writer` param to `run` (`main` passes `os.Stderr`).
+      Create the logger with a text handler writing to it. Replace `run`'s `log.Printf` calls,
+      putting variable parts in fields (`port`, `cause`), not in the message.
+      Check: `go run . 2>/dev/null` hides the logs.
+- [ ] **5.3 Logger → middleware:** `server.New` takes the logger. `middlewareLogReq` gets it
+      (extra arg, or a maker that returns the middleware). Log `method`, `path`, `status` as fields.
+- [ ] **5.4 Logger → handlers:** pass it into `handlePostRegisterUser`'s maker. Log the detailed
+      error at Error level, send the client a generic message (#4). Tests: pass a logger that
+      writes to `io.Discard`. (Context point: `logger.ErrorContext(r.Context(), ...)`.)
+- [ ] **5.5 `main`:** its error output (before the logger exists) goes to **stderr** (#7).
 
-## Step 6: Testing
+## Step 6: CSRF protection with `http.CrossOriginProtection`
+
+Go 1.25+. We accept HTML form POSTs, so cross-site request forgery applies.
+The article doesn't cover this because its examples are JSON APIs.
+
+- [ ] **6.1 Read:** `net/http` docs for `CrossOriginProtection`. How does it decide a request is
+      cross-origin (`Sec-Fetch-Site`, `Origin` vs `Host`)? Why does it need no tokens?
+- [ ] **6.2 Wire it in `New`:** `http.NewCrossOriginProtection().Handler(h)`, one line per wrapper
+      (the `var handler http.Handler` pattern).
+- [ ] **6.3 Decide middleware order:** should a request blocked by CSRF still be logged?
+      Last wrap = outermost = runs first.
+- [ ] Check: `curl -X POST -H 'Sec-Fetch-Site: cross-site' localhost:8080/users/register` → 403;
+      the same request without the header → normal handler response.
+
+## Step 7: Testing
 
 Article section: _"Designing for testability"_.
 
@@ -99,13 +125,50 @@ Article section: _"Designing for testability"_.
 - [ ] Keep `fakeQuerier` unit tests where they're useful. The article's preference for
       end-to-end tests is an opinion; try both.
 
-## Step 7 (optional, later): Form validation
+## Step 8 (optional, later): Form validation
 
 Article section: _"Validating data"_.
 
 - [ ] Adapt the `Validator` idea (`Valid(ctx) map[string]string`) to the register form:
       parse form → struct → `Valid` → re-render the page with problems.
 - [ ] Keep `Valid` to quick checks (required, format, length). Duplicate-username checks need the DB, so they go elsewhere.
+
+## Step 9: Containerize (Docker)
+
+Not in the article. This is where Steps 3–5 pay off: config from env vars, graceful shutdown
+on SIGTERM, logs on stderr. Best done after Step 5 (logging) and ideally Step 7 (`/healthz`).
+
+- [ ] **9.1 Read:** Docker docs on **multi-stage builds** and **Dockerfile best practices**;
+      look up **distroless** images (`gcr.io/distroless/static`) vs `alpine` vs `scratch`.
+- [ ] **9.2 Build stage:** a `golang` image matching `go.mod` (1.27.1). Copy `go.mod`/`go.sum`
+      first and download modules *before* copying the source. Why does that order speed up rebuilds?
+- [ ] **9.3 Static binary:** the SQLite driver is `modernc.org/sqlite` (pure Go, no C), so
+      `CGO_ENABLED=0` works and gives a fully static binary that can run in a minimal image.
+      What would change if you used `mattn/go-sqlite3` (needs CGO)?
+- [ ] **9.4 templ:** the generated `*_templ.go` files are committed, so the build needs no
+      `templ generate`. Decide: keep committing them, or generate in the build stage
+      (`templ` is a `tool` in `go.mod`, so `go tool templ generate`).
+- [ ] **9.5 Runtime stage:** copy only the binary **and the `static/` directory**.
+      `http.Dir("static")` and `"static/index.html"` are relative to the **working directory**,
+      so set `WORKDIR` so that `static/` is found. Run as a **non-root** user.
+- [ ] **9.6 Config:** no `.env` in the image. Pass `PORT`/`DATABASE_URL` as env vars
+      (`docker run -e` / `--env-file`). ⚠️ `main` currently calls `log.Fatalf` if `.env` is missing,
+      so the container would crash at startup. Decide: tolerate a missing file (`errors.Is` +
+      `os.ErrNotExist`), or skip `godotenv` when env vars are already set.
+- [ ] **9.7 Database:** the SQLite file must **not** live inside the image (it'd be lost on every
+      rebuild). Mount a **volume** and point `DATABASE_URL` at a path inside it.
+- [ ] **9.8 `.dockerignore`:** at least `.env`, `database.db`, `.claude/`, `.git/`, the
+      `lets-pick-a-movie` binary. Why does this matter for both image size *and* secrets?
+- [ ] **9.9 Signals:** use the **exec form** of `CMD`/`ENTRYPOINT` (JSON array), not the shell form.
+      Shell form runs your app under `/bin/sh`, which doesn't pass SIGTERM on, so graceful
+      shutdown never runs. Also: `docker stop` waits **10s** before SIGKILL; your `Shutdown`
+      timeout is also 10s. Make yours shorter, or raise `--stop-timeout`.
+- [ ] **9.10 Logs:** `docker logs` shows stdout **and** stderr. Confirm your slog output appears.
+- [ ] (Optional) `HEALTHCHECK` using `/healthz` from Step 7. Note distroless has no `curl`,
+      so think about how the check would run.
+- [ ] Check: `docker build`, `docker run -p 8080:8080 ...`, `curl` a few routes,
+      `docker stop` → logs show `shutting down due to: terminated signal received`, then
+      `docker ps -a` shows exit code **0**. Restart the container: is the data still there?
 
 ---
 
