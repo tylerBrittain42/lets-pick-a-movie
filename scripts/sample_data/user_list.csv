@@ -1,5 +1,5 @@
-name
-tyler
-rob
-bryanna
-justin
+name,password_hash,plaintext_password
+tyler,"$argon2id$v=19$m=65536,t=1,p=16$DCnBFTwYDTgim8IrSnUl2g$YL1FZaeMedY9VG5ug+MBKy4gyHxeETPF4Kc+qUhzp5Y",pw1
+rob,"$argon2id$v=19$m=65536,t=1,p=16$yMOmA04C37rYO0dbtGYn4Q$aNc6XPgfzfwOVH/Oa+MPpP6cN1ngykK1xyywK4yQs3Y",pw2
+bryanna,"$argon2id$v=19$m=65536,t=1,p=16$anhS4YTRV3tXHb6yFNidUg$YsVvGp810NZTiItIEMl4bGNC292zk3zjDrhRUlsD0yA",pw3
+justin,"$argon2id$v=19$m=65536,t=1,p=16$MTZQCGl1oZA98lJQO+hNMw$TmYQ8GhpImGiqziE+sJCDhOrVwvFcdG3jJXDnS2OpjA",pw4

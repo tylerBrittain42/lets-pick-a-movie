@@ -13,8 +13,8 @@ DROP TABLE IF EXISTS users_staging;
  
 BEGIN;
 DELETE FROM users;
-INSERT OR IGNORE INTO users (name)
-SELECT Name FROM users_staging;
+INSERT OR IGNORE INTO users (name, password)
+SELECT name, password_hash FROM users_staging;
 COMMIT;
  
 DROP TABLE users_staging;

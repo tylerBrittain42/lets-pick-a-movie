@@ -4,7 +4,20 @@
 
 ## Unsorted
 
+## Done
+
+Auth stuff
+
 ## WIP
+
+Auth stuff
+
+- user create page
+- user login page
+- user database hash
+- post handler for login
+- session stuff
+- test with a private page
 
 ## High
 
@@ -14,6 +27,11 @@
 
 ## Mid
 
+1. look into firm service controller divide
+1. look into dao/repository divide
+1. figure out how to test all of this
+
+1. figure out better testing strategy
 1. 'create movie' page(not wire ability to add to list)
 1. Admin page(adjacent to auth)
 1. crud(as needed)
@@ -35,6 +53,8 @@
 1. filter for list
 1. source movie info when not recognized
 1. paginate view-all
+1. separate dao and repo levels
+   1. read book
 
 ## Maybe
 
@@ -48,3 +68,7 @@
    1. create single template
    1. put together using templ
 1. view all movies
+
+# ref
+
+https://github.com/VictoriqueMoe/umineko_city_of_books/blob/main/docs/ARCHITECTURE.md
