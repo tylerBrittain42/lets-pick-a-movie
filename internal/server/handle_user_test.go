@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +16,8 @@ import (
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/auth"
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/database"
 )
+
+var fakeLogger = slog.New(slog.DiscardHandler)
 
 // fakeQuerier is a test double for database.Querier.
 // Each test case sets the fields to control what the "database" returns.
@@ -62,7 +65,7 @@ func TestIntendedCase(t *testing.T) {
 
 	w := httptest.NewRecorder()
 
-	handler := handlePostRegisterUser(fake)
+	handler := handlePostRegisterUser(fakeLogger, fake)
 	handler.ServeHTTP(w, req)
 	res := w.Result()
 
@@ -170,7 +173,7 @@ func TestRegisterUserRejected(t *testing.T) {
 
 			w := httptest.NewRecorder()
 
-			handler := handlePostRegisterUser(tc.fake)
+			handler := handlePostRegisterUser(fakeLogger, tc.fake)
 			handler.ServeHTTP(w, req)
 			res := w.Result()
 
@@ -234,7 +237,7 @@ func TestRegisterUserBadRequestBody(t *testing.T) {
 
 			w := httptest.NewRecorder()
 
-			handler := handlePostRegisterUser(fake)
+			handler := handlePostRegisterUser(fakeLogger, fake)
 			handler.ServeHTTP(w, req)
 			res := w.Result()
 

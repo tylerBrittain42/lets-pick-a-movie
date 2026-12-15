@@ -1,12 +1,14 @@
 package server
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/database"
 )
 
 func addRoutes(
+	logger *slog.Logger,
 	mux *http.ServeMux,
 	queries database.Querier,
 ) {
@@ -14,7 +16,7 @@ func addRoutes(
 	users := http.NewServeMux()
 	users.Handle("GET /login", handleLogin())
 	users.Handle("GET /register", handleGetRegisterUser())
-	users.Handle("POST /register", handlePostRegisterUser(queries))
+	users.Handle("POST /register", handlePostRegisterUser(logger, queries))
 	users.Handle("GET /{userName}", handleUserProfile())
 	users.Handle("GET /compare", handleOverlap())
 

@@ -83,19 +83,61 @@ Article sections: _"The adapter pattern for middleware"_, _"Sometimes I return t
 Goal: one logger, structured fields, levels, all output on **stderr**.
 Also closes `plan_fix_later.md` #4 (internal errors sent to client) and #7 (logs to stderr).
 
-- [ ] **5.1 Read:** go.dev blog "Structured Logging with slog"; `log/slog` docs for `slog.New`,
+- [x] **5.1 Read:** go.dev blog "Structured Logging with slog"; `log/slog` docs for `slog.New`,
       `NewTextHandler` vs `NewJSONHandler`, `Info`/`Error`, key-value fields.
       Prediction: what's the difference between a slog **Logger** and a **Handler**?
-- [ ] **5.2 Logger in `run`:** add a `stderr io.Writer` param to `run` (`main` passes `os.Stderr`).
+- [x] **5.2 Logger in `run`:** add a `stderr io.Writer` param to `run` (`main` passes `os.Stderr`).
       Create the logger with a text handler writing to it. Replace `run`'s `log.Printf` calls,
       putting variable parts in fields (`port`, `cause`), not in the message.
       Check: `go run . 2>/dev/null` hides the logs.
-- [ ] **5.3 Logger → middleware:** `server.New` takes the logger. `middlewareLogReq` gets it
+- [x] **5.3 Logger → middleware:** `server.New` takes the logger. `middlewareLogReq` gets it
       (extra arg, or a maker that returns the middleware). Log `method`, `path`, `status` as fields.
-- [ ] **5.4 Logger → handlers:** pass it into `handlePostRegisterUser`'s maker. Log the detailed
-      error at Error level, send the client a generic message (#4). Tests: pass a logger that
-      writes to `io.Discard`. (Context point: `logger.ErrorContext(r.Context(), ...)`.)
+      → shape B: `newLogRequests(logger)` returns `func(http.Handler) http.Handler`.
+- [ ] **5.4 Logger → handlers:** thread `logger` through `addRoutes` into the makers that need it.
+      Log 5xx errors with `logger.ErrorContext(r.Context(), ...)` (error as a field), send the client
+      a generic message (#4). Decide a rule for 4xx (log or not, which level). One error key name.
+      Never log passwords. Tests: pass a logger that writes to `io.Discard` (why not `nil`?).
+      **Rule decided (2026-12-14):**
+      - 4xx (client's fault) → `InfoContext`, or `WarnContext` when the pattern matters
+        (e.g. username taken, which could be enumeration); client gets a **specific, helpful** message.
+      - 5xx (our fault) → `ErrorContext` with the error field; client gets a **generic** message, never `err`.
+      - Always `...Context(r.Context(), ...)`. Keys: **`"error"`**, **`"username"`**.
+        Messages fixed + lowercase; variable data in fields. Never log passwords (raw or hashed).
+      - Tests: `var fakeLogger = slog.New(slog.DiscardHandler)` in `handle_user_test.go`
+        (a `nil` logger compiles but panics on the first log call).
+  - [x] `handlePostRegisterUser`: `log.Printf` (parse form), lost errors on hash + GetUser 500s,
+        raw DB error sent to client on CreateUser (#4); update 3 test call sites.
+        → done (commit 94c4457). Optional polish: lowercase "Unable to parse form"; reword
+        "unable to 'get user'"; one generic 500 text (`http.StatusText`); friendlier 4xx text than "bad"/"no user"/"no pw".
+  - [ ] `handleSingleMovie`: raw errors sent to client (unescape, GetMovie); `Render` error ignored.
+        (#6, 404 vs 500, lives in the same `if`: optional here.)
+        Question to answer: if templ's `Render` fails partway, can you still send a 500? What should you do with the error?
+  - [ ] `handleAllMovies`: raw error sent to client (GetMovies); `Render` error discarded with `_`.
 - [ ] **5.5 `main`:** its error output (before the logger exists) goes to **stderr** (#7).
+
+### Request IDs in logs (optional, after 5.5)
+
+Goal: every log line for one request carries the same `request_id`, so you can filter
+the logs to one request. Practises `context.WithValue`, middleware shape B, and writing a
+`slog.Handler`. Three pieces: **put** the ID in the context → **pass** `ctx` to log calls
+(done in 5.4) → **read** it out in the handler.
+
+- [ ] **5.6 Read:** `context.WithValue` docs + "context keys should be an unexported custom type";
+      `slog.Handler` interface (`Enabled`, `Handle`, `WithAttrs`, `WithGroup`).
+      Prediction: why must the key be a custom type and not a plain `string`?
+- [ ] **5.7 Request ID middleware (put):** a maker (shape B) that, per request, generates an ID
+      (look at `crypto/rand` + hex, or reuse an incoming `X-Request-ID` header) and stores it with
+      `context.WithValue`, then calls `next` with `r.WithContext(...)`. Optional: echo it back in an
+      `X-Request-ID` response header. Add a small exported/unexported getter to read it back.
+- [ ] **5.8 Context-aware slog handler (read):** a type that **wraps** another `slog.Handler`;
+      its `Handle(ctx, record)` adds `request_id` from `ctx` (if present) and delegates.
+      `WithAttrs`/`WithGroup` must return a wrapped handler too (or the ID disappears on child loggers).
+      Create it in `run` around the text/JSON handler.
+- [ ] **5.9 Order + check:** request-ID middleware must be **outside** the logging middleware
+      (so the request log line has the ID). Last wrap = outermost. Make sure the logging middleware
+      uses a `...Context` call with `r.Context()`. Check: one request → every log line from it shares
+      the same `request_id`; two requests → different IDs.
+- Further: OpenTelemetry (`otelhttp`, trace/span IDs via an slog bridge) is the full version of this.
 
 ## Step 6: CSRF protection with `http.CrossOriginProtection`
 
