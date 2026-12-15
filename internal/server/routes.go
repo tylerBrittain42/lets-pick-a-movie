@@ -21,8 +21,8 @@ func addRoutes(
 	users.Handle("GET /compare", handleOverlap())
 
 	movies := http.NewServeMux()
-	movies.Handle("GET /{movieName}", handleSingleMovie(queries))
-	movies.Handle("GET /{$}", handleAllMovies(queries))
+	movies.Handle("GET /{movieName}", handleSingleMovie(logger, queries))
+	movies.Handle("GET /{$}", handleAllMovies(logger, queries))
 
 	mux.Handle("GET /static/", http.StripPrefix("/static", http.FileServer(http.Dir("static"))))
 	mux.Handle("GET /uploadCsv", handleUploadCsv())

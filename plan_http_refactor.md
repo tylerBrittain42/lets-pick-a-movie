@@ -109,11 +109,26 @@ Also closes `plan_fix_later.md` #4 (internal errors sent to client) and #7 (logs
         raw DB error sent to client on CreateUser (#4); update 3 test call sites.
         → done (commit 94c4457). Optional polish: lowercase "Unable to parse form"; reword
         "unable to 'get user'"; one generic 500 text (`http.StatusText`); friendlier 4xx text than "bad"/"no user"/"no pw".
-  - [ ] `handleSingleMovie`: raw errors sent to client (unescape, GetMovie); `Render` error ignored.
+  - [x] `handleSingleMovie`: raw errors sent to client (unescape, GetMovie); `Render` error ignored.
         (#6, 404 vs 500, lives in the same `if`: optional here.)
         Question to answer: if templ's `Render` fails partway, can you still send a 500? What should you do with the error?
-  - [ ] `handleAllMovies`: raw error sent to client (GetMovies); `Render` error discarded with `_`.
+        → done (commit f0289de). Bad escape → 400, `sql.ErrNoRows` → 404 (#6), other DB error → 500.
+        **Answer:** `Render` writes to `w` as it goes, and the first `Write` sends a 200. After that the
+        status can't change (`http.Error` → "superfluous WriteHeader"), so **log only**:
+        `context.Canceled` (client left) → Info, anything else → Error. Alternative: render into a
+        `bytes.Buffer` first (can send a clean 500, costs memory + time-to-first-byte).
+        Movie log key: **`"name"`** (raw path value on the unescape-failure line, `unescaped` elsewhere).
+        Open question: a client disconnect can show up as a write error (broken pipe) that doesn't wrap
+        `context.Canceled`, so it logs at Error. Would `r.Context().Err() != nil` be a better check?
+  - [x] `handleAllMovies`: raw error sent to client (GetMovies); `Render` error discarded with `_`.
+        → done (commit f0289de), same pattern as `handleSingleMovie`. `movies[:10]` still there (#1).
+  - [x] Tests: `handle_movie_test.go` (commit f0289de). `fakeQuerier` (in `handle_user_test.go`) now has
+        `getMovie*` / `getMovies*` fields. Two tests are **skipped on purpose** (known bugs; remove the
+        `t.Skip` when fixed): `TestAllMoviesFewerThanTen` (#1) and `TestSingleMovieThroughMuxPercentInTitle` (#8).
 - [ ] **5.5 `main`:** its error output (before the logger exists) goes to **stderr** (#7).
+- [ ] **5.5b Fix the double unescape (#8):** next after 5.5. Un-skip `TestSingleMovieThroughMuxPercentInTitle`.
+      Read the `ServeMux` docs on how wildcard values are decoded. Tests that call `SetPathValue` with an
+      escaped string will need updating too.
 
 ### Request IDs in logs (optional, after 5.5)
 
@@ -211,6 +226,34 @@ on SIGTERM, logs on stderr. Best done after Step 5 (logging) and ideally Step 7 
 - [ ] Check: `docker build`, `docker run -p 8080:8080 ...`, `curl` a few routes,
       `docker stop` → logs show `shutting down due to: terminated signal received`, then
       `docker ps -a` shows exit code **0**. Restart the container: is the data still there?
+
+## Step 10: Paginate `/movies/`
+
+Not in the article. Replaces the hardcoded `movies[:10]` in `handleAllMovies` (`plan_fix_later.md` #1)
+and the `todo: paginate movies` comment. Independent of Steps 6–9, so it can be done any time after 5.4.
+Touches every layer: SQL → sqlc → handler → templ.
+
+- [ ] **10.1 Read:** "offset pagination vs keyset (cursor) pagination". SQLite docs for `LIMIT` / `OFFSET`.
+      Prediction: why does `OFFSET` get slower on deep pages, and what can go wrong when rows are
+      inserted between two page loads?
+- [ ] **10.2 Decide the approach:** offset (`?page=3`) or keyset (`?after=<last name>`). Write down why.
+      Offset is simpler; keyset scales better and doesn't skip/duplicate rows. Either is fine at this size.
+- [ ] **10.3 Stable order first:** `GetMovies` currently has **no `ORDER BY`**. Why does pagination
+      break without one? Pick a sort that's unique (or add a tiebreaker column).
+- [ ] **10.4 SQL + sqlc:** a new query (or change `GetMovies`) that takes the page size and offset/cursor
+      as parameters. Look at what Go types sqlc generates for the params. Watch the interaction of
+      `LIMIT` with `GROUP BY` + `json_group_array`: are you limiting movies or joined rows?
+      Re-run `sqlc generate`, and update `fakeQuerier` if the `Querier` interface changed.
+- [ ] **10.5 Parse the query string:** `r.URL.Query().Get(...)` + `strconv.Atoi`.
+      Decide: missing param → default; non-number or negative → 400 (log level per your 5.4 rule);
+      huge page size → cap it. Why must the server cap it rather than trust the client?
+- [ ] **10.6 Next / previous links in templ:** how does the page know whether a next page exists?
+      (Look up the "fetch one extra row" trick vs a separate `COUNT(*)` query, and the trade-off.)
+- [ ] **10.7 Edge cases:** empty table, last page, page past the end (empty list or 404?),
+      exactly one full page. Confirm `movies[:10]` is gone and #1 can't come back.
+- [ ] **10.8 Tests:** table-driven tests for the query-string parsing (good, missing, junk, negative, huge).
+      A `fakeQuerier` test for the handler that checks the params passed to the query.
+- [ ] Check: `curl 'localhost:PORT/movies/?page=1'`, then page 2, then a junk value → 400, then a page past the end.
 
 ---
 
