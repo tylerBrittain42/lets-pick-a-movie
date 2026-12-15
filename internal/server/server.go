@@ -1,18 +1,21 @@
 package server
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/database"
 )
 
 func New(
+	logger *slog.Logger,
 	queries database.Querier,
 ) http.Handler {
 	mux := http.NewServeMux()
 	addRoutes(mux, queries)
 
 	var handler http.Handler = mux
+	middlewareLogReq := newLogRequests(logger)
 	handler = middlewareLogReq(handler)
 
 	return handler

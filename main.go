@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,7 +20,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-func run(ctx context.Context, env func(string) string) error {
+func run(ctx context.Context, env func(string) string, logOutput io.Writer) error {
+	logger := slog.New(slog.NewTextHandler(logOutput, nil))
 
 	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -44,7 +47,7 @@ func run(ctx context.Context, env func(string) string) error {
 	}
 
 	dbQueries := database.New(db)
-	s := server.New(dbQueries)
+	s := server.New(logger, dbQueries)
 
 	httpServer := &http.Server{
 		Addr:         ":" + port,
@@ -56,7 +59,7 @@ func run(ctx context.Context, env func(string) string) error {
 
 	errChan := make(chan error, 1)
 	go func() {
-		log.Printf("Serving on port %s\n", port)
+		logger.Info("serving", "port", port)
 		err := httpServer.ListenAndServe()
 		if !errors.Is(err, http.ErrServerClosed) {
 			errChan <- err
@@ -71,7 +74,7 @@ func run(ctx context.Context, env func(string) string) error {
 		cancel()
 	}
 
-	log.Printf("shutting down due to: %v\n", context.Cause(ctx))
+	logger.Info("shutting down", "cause", context.Cause(ctx))
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
@@ -88,7 +91,7 @@ func main() {
 		log.Fatalf("error loading .env file: %s", err.Error())
 	}
 
-	err = run(ctx, os.Getenv)
+	err = run(ctx, os.Getenv, os.Stderr)
 	if err != nil {
 		fmt.Fprintf(os.Stdout, "%s\n", err)
 		os.Exit(1)

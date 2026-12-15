@@ -1,7 +1,7 @@
 package server
 
 import (
-	"fmt"
+	"log/slog"
 	"net/http"
 )
 
@@ -15,11 +15,14 @@ func (rec *statusRecorder) WriteHeader(code int) {
 	rec.ResponseWriter.WriteHeader(code)
 }
 
-func middlewareLogReq(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rec := statusRecorder{w, http.StatusOK}
-		next.ServeHTTP(&rec, r)
-		reqInfo := fmt.Sprintf("%s %s status:%d", r.Method, r.URL.RequestURI(), rec.status)
-		fmt.Printf("Handled: %s\n", reqInfo)
-	})
+func newLogRequests(logger *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			rec := statusRecorder{w, http.StatusOK}
+			next.ServeHTTP(&rec, r)
+			logger.Info("handled request", "method", r.Method, "path", r.URL.RequestURI(), "status", rec.status)
+
+		})
+
+	}
 }
