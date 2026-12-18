@@ -125,7 +125,14 @@ Also closes `plan_fix_later.md` #4 (internal errors sent to client) and #7 (logs
   - [x] Tests: `handle_movie_test.go` (commit f0289de). `fakeQuerier` (in `handle_user_test.go`) now has
         `getMovie*` / `getMovies*` fields. Two tests are **skipped on purpose** (known bugs; remove the
         `t.Skip` when fixed): `TestAllMoviesFewerThanTen` (#1) and `TestSingleMovieThroughMuxPercentInTitle` (#8).
-- [ ] **5.5 `main`:** its error output (before the logger exists) goes to **stderr** (#7).
+- [x] **5.5 `main`:** its error output (before the logger exists) goes to **stderr** (#7).
+      → done (2026-12-17). **Decision:** `main` creates the logger and passes `*slog.Logger` to `run`
+      (instead of an `io.Writer`), so every line shares one format. **JSON by default** (Datadog etc.
+      parse JSON automatically; text/`log` lines would be one raw string). `LOG_OUTPUT=text` switches to
+      the text handler for local use. A `.env` load failure is logged as JSON (`LOG_OUTPUT` isn't known
+      yet) and **exits 1**, so the Step 9.6 container problem is still open.
+      Checked: `PORT= ... 2>/dev/null` → nothing; `>/dev/null` → error line; no `.env` → JSON line; exit 1.
+      Local reading: `go run . |& jq -R 'fromjson? // .'`.
 - [ ] **5.5b Fix the double unescape (#8):** next after 5.5. Un-skip `TestSingleMovieThroughMuxPercentInTitle`.
       Read the `ServeMux` docs on how wildcard values are decoded. Tests that call `SetPathValue` with an
       escaped string will need updating too.
@@ -210,7 +217,7 @@ on SIGTERM, logs on stderr. Best done after Step 5 (logging) and ideally Step 7 
       so set `WORKDIR` so that `static/` is found. Run as a **non-root** user.
 - [ ] **9.6 Config:** no `.env` in the image. Pass `PORT`/`DATABASE_URL` as env vars
       (`docker run -e` / `--env-file`). ⚠️ `main` currently calls `log.Fatalf` if `.env` is missing,
-      so the container would crash at startup. Decide: tolerate a missing file (`errors.Is` +
+      so the container would crash at startup (still true after 5.5: it now logs JSON + `os.Exit(1)`). Decide: tolerate a missing file (`errors.Is` +
       `os.ErrNotExist`), or skip `godotenv` when env vars are already set.
 - [ ] **9.7 Database:** the SQLite file must **not** live inside the image (it'd be lost on every
       rebuild). Mount a **volume** and point `DATABASE_URL` at a path inside it.

@@ -74,7 +74,8 @@ what to research, not a solution.
   unless you've changed that. Check with `go run . 2>/dev/null` (shows only stdout).
 - **When:** Step 5 of `plan_http_refactor.md`, when switching to `log/slog`. Choose the output
   when creating the logger, and pass `stderr` into `run` as an `io.Writer` (as the article does).
-- [ ] Fixed
+- [x] Fixed (Step 5.5, 2026-12-17; `main` builds the logger on stderr and passes `*slog.Logger` to `run`
+  instead of an `io.Writer`, a change from the article)
 
 ### 8. Movie names are unescaped twice
 - **Where:** `internal/server/handle_movie.go`, `handleSingleMovie`, the `url.PathUnescape` call
