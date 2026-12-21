@@ -2,6 +2,9 @@
 
 ## Immediate notes
 
+- **Current focus (2026-12-21): CI/CD + VPS**, see `plan_devops.md`. Start at D1.
+- Auth and the features below continue after D4 (first automated deploy).
+
 ## Unsorted
 
 ## Done
