@@ -93,7 +93,7 @@ Also closes `plan_fix_later.md` #4 (internal errors sent to client) and #7 (logs
 - [x] **5.3 Logger → middleware:** `server.New` takes the logger. `middlewareLogReq` gets it
       (extra arg, or a maker that returns the middleware). Log `method`, `path`, `status` as fields.
       → shape B: `newLogRequests(logger)` returns `func(http.Handler) http.Handler`.
-- [ ] **5.4 Logger → handlers:** thread `logger` through `addRoutes` into the makers that need it.
+- [x] **5.4 Logger → handlers:** thread `logger` through `addRoutes` into the makers that need it.
       Log 5xx errors with `logger.ErrorContext(r.Context(), ...)` (error as a field), send the client
       a generic message (#4). Decide a rule for 4xx (log or not, which level). One error key name.
       Never log passwords. Tests: pass a logger that writes to `io.Discard` (why not `nil`?).
@@ -117,14 +117,14 @@ Also closes `plan_fix_later.md` #4 (internal errors sent to client) and #7 (logs
         status can't change (`http.Error` → "superfluous WriteHeader"), so **log only**:
         `context.Canceled` (client left) → Info, anything else → Error. Alternative: render into a
         `bytes.Buffer` first (can send a clean 500, costs memory + time-to-first-byte).
-        Movie log key: **`"name"`** (raw path value on the unescape-failure line, `unescaped` elsewhere).
+        Movie log key: **`"name"`** (the decoded path value; one variable since 5.5b).
         Open question: a client disconnect can show up as a write error (broken pipe) that doesn't wrap
         `context.Canceled`, so it logs at Error. Would `r.Context().Err() != nil` be a better check?
   - [x] `handleAllMovies`: raw error sent to client (GetMovies); `Render` error discarded with `_`.
         → done (commit f0289de), same pattern as `handleSingleMovie`. `movies[:10]` still there (#1).
   - [x] Tests: `handle_movie_test.go` (commit f0289de). `fakeQuerier` (in `handle_user_test.go`) now has
-        `getMovie*` / `getMovies*` fields. Two tests are **skipped on purpose** (known bugs; remove the
-        `t.Skip` when fixed): `TestAllMoviesFewerThanTen` (#1) and `TestSingleMovieThroughMuxPercentInTitle` (#8).
+        `getMovie*` / `getMovies*` fields. One test is **skipped on purpose** (known bug; remove the
+        `t.Skip` when fixed): `TestAllMoviesFewerThanTen` (#1).
 - [x] **5.5 `main`:** its error output (before the logger exists) goes to **stderr** (#7).
       → done (2026-12-17). **Decision:** `main` creates the logger and passes `*slog.Logger` to `run`
       (instead of an `io.Writer`), so every line shares one format. **JSON by default** (Datadog etc.
@@ -133,9 +133,12 @@ Also closes `plan_fix_later.md` #4 (internal errors sent to client) and #7 (logs
       yet) and **exits 1**, so the Step 9.6 container problem is still open.
       Checked: `PORT= ... 2>/dev/null` → nothing; `>/dev/null` → error line; no `.env` → JSON line; exit 1.
       Local reading: `go run . |& jq -R 'fromjson? // .'`.
-- [ ] **5.5b Fix the double unescape (#8):** next after 5.5. Un-skip `TestSingleMovieThroughMuxPercentInTitle`.
+- [x] **5.5b Fix the double unescape (#8):** next after 5.5. Un-skip `TestSingleMovieThroughMuxPercentInTitle`.
       Read the `ServeMux` docs on how wildcard values are decoded. Tests that call `SetPathValue` with an
       escaped string will need updating too.
+      → done (2026-12-20, commit 8963ef4). The handler uses `r.PathValue` as is; tests pass decoded values.
+      The bad-escape 400 branch and its test row are gone: `net/http` answers `/movies/%zz` with a 400
+      before the handler runs.
 
 ### Request IDs in logs (optional, after 5.5)
 

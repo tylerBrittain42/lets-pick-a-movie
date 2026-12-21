@@ -20,7 +20,7 @@ func newLogRequests(logger *slog.Logger) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			rec := statusRecorder{w, http.StatusOK}
 			next.ServeHTTP(&rec, r)
-			logger.Info("handled request", "method", r.Method, "path", r.URL.RequestURI(), "status", rec.status)
+			logger.InfoContext(r.Context(), "handled request", "method", r.Method, "path", r.URL.Path, "status", rec.status)
 
 		})
 

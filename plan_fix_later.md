@@ -88,5 +88,5 @@ what to research, not a solution.
   (Step 7, router-level tests).
 - **Research:** `net/http` `ServeMux` docs, how wildcard segments are matched and decoded.
   Then decide what the handler still needs to do with the name.
-- **Test:** `TestSingleMovieThroughMuxPercentInTitle` in `handle_movie_test.go` (skipped). Remove the `t.Skip`.
-- [ ] Fixed
+- **Test:** `TestSingleMovieThroughMuxPercentInTitle` in `handle_movie_test.go` (no longer skipped).
+- [x] Fixed (Step 5.5b, 2026-12-20, commit 8963ef4)
