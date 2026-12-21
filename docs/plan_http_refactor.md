@@ -142,6 +142,8 @@ Also closes `plan_fix_later.md` #4 (internal errors sent to client) and #7 (logs
 
 ### Request IDs in logs (optional, after 5.5)
 
+**Parked 2026-12-21** until the first automated deploy; picked up again in `plan_devops.md` D6.3.
+
 Goal: every log line for one request carries the same `request_id`, so you can filter
 the logs to one request. Practises `context.WithValue`, middleware shape B, and writing a
 `slog.Handler`. Three pieces: **put** the ID in the context → **pass** `ctx` to log calls
@@ -188,7 +190,7 @@ Article section: _"Designing for testability"_.
 - [ ] **`t.Context()`** (Go 1.24+): use it instead of `context.WithCancel` + `t.Cleanup(cancel)`.
 - [ ] (Optional) End-to-end test through `run` with an injected `getenv` pointing
       at a temp or in-memory SQLite DB.
-- [ ] (Optional) `/healthz` endpoint + a `waitForReady` helper instead of sleeps.
+- [ ] `/healthz` endpoint (**moved up**: `plan_devops.md` D2.2) + optional `waitForReady` helper instead of sleeps.
 - [ ] Keep `fakeQuerier` unit tests where they're useful. The article's preference for
       end-to-end tests is an opinion; try both.
 
@@ -201,6 +203,8 @@ Article section: _"Validating data"_.
 - [ ] Keep `Valid` to quick checks (required, format, length). Duplicate-username checks need the DB, so they go elsewhere.
 
 ## Step 9: Containerize (Docker)
+
+**Moved up:** this is now D2.3 of `plan_devops.md`. It no longer waits for Steps 6-8.
 
 Not in the article. This is where Steps 3–5 pay off: config from env vars, graceful shutdown
 on SIGTERM, logs on stderr. Best done after Step 5 (logging) and ideally Step 7 (`/healthz`).
