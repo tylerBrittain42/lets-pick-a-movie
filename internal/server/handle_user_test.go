@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +16,8 @@ import (
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/auth"
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/database"
 )
+
+var fakeLogger = slog.New(slog.DiscardHandler)
 
 // fakeQuerier is a test double for database.Querier.
 // Each test case sets the fields to control what the "database" returns.
@@ -28,6 +31,15 @@ type fakeQuerier struct {
 	// records what the handler passed in, so tests can assert on it
 	createUserCalled bool
 	createUserArg    database.CreateUserParams
+
+	getMovieRow database.GetMovieRow
+	getMovieErr error
+
+	getMovieCalled bool
+	getMovieArg    string
+
+	getMoviesRows []database.GetMoviesRow
+	getMoviesErr  error
 }
 
 func (f *fakeQuerier) GetUser(ctx context.Context, username string) (database.GetUserRow, error) {
@@ -40,13 +52,15 @@ func (f *fakeQuerier) CreateUser(ctx context.Context, arg database.CreateUserPar
 	return f.createUserRow, f.createUserErr
 }
 
-// Not used by the register handler; present only to satisfy database.Querier.
+// Used by the movie handler tests (handle_movie_test.go).
 func (f *fakeQuerier) GetMovie(ctx context.Context, name string) (database.GetMovieRow, error) {
-	return database.GetMovieRow{}, nil
+	f.getMovieCalled = true
+	f.getMovieArg = name
+	return f.getMovieRow, f.getMovieErr
 }
 
 func (f *fakeQuerier) GetMovies(ctx context.Context) ([]database.GetMoviesRow, error) {
-	return nil, nil
+	return f.getMoviesRows, f.getMoviesErr
 }
 
 func TestIntendedCase(t *testing.T) {
@@ -62,7 +76,7 @@ func TestIntendedCase(t *testing.T) {
 
 	w := httptest.NewRecorder()
 
-	handler := handlePostRegisterUser(fake)
+	handler := handlePostRegisterUser(fakeLogger, fake)
 	handler.ServeHTTP(w, req)
 	res := w.Result()
 
@@ -170,7 +184,7 @@ func TestRegisterUserRejected(t *testing.T) {
 
 			w := httptest.NewRecorder()
 
-			handler := handlePostRegisterUser(tc.fake)
+			handler := handlePostRegisterUser(fakeLogger, tc.fake)
 			handler.ServeHTTP(w, req)
 			res := w.Result()
 
@@ -234,7 +248,7 @@ func TestRegisterUserBadRequestBody(t *testing.T) {
 
 			w := httptest.NewRecorder()
 
-			handler := handlePostRegisterUser(fake)
+			handler := handlePostRegisterUser(fakeLogger, fake)
 			handler.ServeHTTP(w, req)
 			res := w.Result()
 

@@ -83,19 +83,86 @@ Article sections: _"The adapter pattern for middleware"_, _"Sometimes I return t
 Goal: one logger, structured fields, levels, all output on **stderr**.
 Also closes `plan_fix_later.md` #4 (internal errors sent to client) and #7 (logs to stderr).
 
-- [ ] **5.1 Read:** go.dev blog "Structured Logging with slog"; `log/slog` docs for `slog.New`,
+- [x] **5.1 Read:** go.dev blog "Structured Logging with slog"; `log/slog` docs for `slog.New`,
       `NewTextHandler` vs `NewJSONHandler`, `Info`/`Error`, key-value fields.
       Prediction: what's the difference between a slog **Logger** and a **Handler**?
-- [ ] **5.2 Logger in `run`:** add a `stderr io.Writer` param to `run` (`main` passes `os.Stderr`).
+- [x] **5.2 Logger in `run`:** add a `stderr io.Writer` param to `run` (`main` passes `os.Stderr`).
       Create the logger with a text handler writing to it. Replace `run`'s `log.Printf` calls,
       putting variable parts in fields (`port`, `cause`), not in the message.
       Check: `go run . 2>/dev/null` hides the logs.
-- [ ] **5.3 Logger → middleware:** `server.New` takes the logger. `middlewareLogReq` gets it
+- [x] **5.3 Logger → middleware:** `server.New` takes the logger. `middlewareLogReq` gets it
       (extra arg, or a maker that returns the middleware). Log `method`, `path`, `status` as fields.
-- [ ] **5.4 Logger → handlers:** pass it into `handlePostRegisterUser`'s maker. Log the detailed
-      error at Error level, send the client a generic message (#4). Tests: pass a logger that
-      writes to `io.Discard`. (Context point: `logger.ErrorContext(r.Context(), ...)`.)
-- [ ] **5.5 `main`:** its error output (before the logger exists) goes to **stderr** (#7).
+      → shape B: `newLogRequests(logger)` returns `func(http.Handler) http.Handler`.
+- [x] **5.4 Logger → handlers:** thread `logger` through `addRoutes` into the makers that need it.
+      Log 5xx errors with `logger.ErrorContext(r.Context(), ...)` (error as a field), send the client
+      a generic message (#4). Decide a rule for 4xx (log or not, which level). One error key name.
+      Never log passwords. Tests: pass a logger that writes to `io.Discard` (why not `nil`?).
+      **Rule decided (2026-12-14):**
+      - 4xx (client's fault) → `InfoContext`, or `WarnContext` when the pattern matters
+        (e.g. username taken, which could be enumeration); client gets a **specific, helpful** message.
+      - 5xx (our fault) → `ErrorContext` with the error field; client gets a **generic** message, never `err`.
+      - Always `...Context(r.Context(), ...)`. Keys: **`"error"`**, **`"username"`**.
+        Messages fixed + lowercase; variable data in fields. Never log passwords (raw or hashed).
+      - Tests: `var fakeLogger = slog.New(slog.DiscardHandler)` in `handle_user_test.go`
+        (a `nil` logger compiles but panics on the first log call).
+  - [x] `handlePostRegisterUser`: `log.Printf` (parse form), lost errors on hash + GetUser 500s,
+        raw DB error sent to client on CreateUser (#4); update 3 test call sites.
+        → done (commit 94c4457). Optional polish: lowercase "Unable to parse form"; reword
+        "unable to 'get user'"; one generic 500 text (`http.StatusText`); friendlier 4xx text than "bad"/"no user"/"no pw".
+  - [x] `handleSingleMovie`: raw errors sent to client (unescape, GetMovie); `Render` error ignored.
+        (#6, 404 vs 500, lives in the same `if`: optional here.)
+        Question to answer: if templ's `Render` fails partway, can you still send a 500? What should you do with the error?
+        → done (commit f0289de). Bad escape → 400, `sql.ErrNoRows` → 404 (#6), other DB error → 500.
+        **Answer:** `Render` writes to `w` as it goes, and the first `Write` sends a 200. After that the
+        status can't change (`http.Error` → "superfluous WriteHeader"), so **log only**:
+        `context.Canceled` (client left) → Info, anything else → Error. Alternative: render into a
+        `bytes.Buffer` first (can send a clean 500, costs memory + time-to-first-byte).
+        Movie log key: **`"name"`** (the decoded path value; one variable since 5.5b).
+        Open question: a client disconnect can show up as a write error (broken pipe) that doesn't wrap
+        `context.Canceled`, so it logs at Error. Would `r.Context().Err() != nil` be a better check?
+  - [x] `handleAllMovies`: raw error sent to client (GetMovies); `Render` error discarded with `_`.
+        → done (commit f0289de), same pattern as `handleSingleMovie`. `movies[:10]` still there (#1).
+  - [x] Tests: `handle_movie_test.go` (commit f0289de). `fakeQuerier` (in `handle_user_test.go`) now has
+        `getMovie*` / `getMovies*` fields. One test is **skipped on purpose** (known bug; remove the
+        `t.Skip` when fixed): `TestAllMoviesFewerThanTen` (#1).
+- [x] **5.5 `main`:** its error output (before the logger exists) goes to **stderr** (#7).
+      → done (2026-12-17). **Decision:** `main` creates the logger and passes `*slog.Logger` to `run`
+      (instead of an `io.Writer`), so every line shares one format. **JSON by default** (Datadog etc.
+      parse JSON automatically; text/`log` lines would be one raw string). `LOG_OUTPUT=text` switches to
+      the text handler for local use. A `.env` load failure is logged as JSON (`LOG_OUTPUT` isn't known
+      yet) and **exits 1**, so the Step 9.6 container problem is still open.
+      Checked: `PORT= ... 2>/dev/null` → nothing; `>/dev/null` → error line; no `.env` → JSON line; exit 1.
+      Local reading: `go run . |& jq -R 'fromjson? // .'`.
+- [x] **5.5b Fix the double unescape (#8):** next after 5.5. Un-skip `TestSingleMovieThroughMuxPercentInTitle`.
+      Read the `ServeMux` docs on how wildcard values are decoded. Tests that call `SetPathValue` with an
+      escaped string will need updating too.
+      → done (2026-12-20, commit 8963ef4). The handler uses `r.PathValue` as is; tests pass decoded values.
+      The bad-escape 400 branch and its test row are gone: `net/http` answers `/movies/%zz` with a 400
+      before the handler runs.
+
+### Request IDs in logs (optional, after 5.5)
+
+Goal: every log line for one request carries the same `request_id`, so you can filter
+the logs to one request. Practises `context.WithValue`, middleware shape B, and writing a
+`slog.Handler`. Three pieces: **put** the ID in the context → **pass** `ctx` to log calls
+(done in 5.4) → **read** it out in the handler.
+
+- [ ] **5.6 Read:** `context.WithValue` docs + "context keys should be an unexported custom type";
+      `slog.Handler` interface (`Enabled`, `Handle`, `WithAttrs`, `WithGroup`).
+      Prediction: why must the key be a custom type and not a plain `string`?
+- [ ] **5.7 Request ID middleware (put):** a maker (shape B) that, per request, generates an ID
+      (look at `crypto/rand` + hex, or reuse an incoming `X-Request-ID` header) and stores it with
+      `context.WithValue`, then calls `next` with `r.WithContext(...)`. Optional: echo it back in an
+      `X-Request-ID` response header. Add a small exported/unexported getter to read it back.
+- [ ] **5.8 Context-aware slog handler (read):** a type that **wraps** another `slog.Handler`;
+      its `Handle(ctx, record)` adds `request_id` from `ctx` (if present) and delegates.
+      `WithAttrs`/`WithGroup` must return a wrapped handler too (or the ID disappears on child loggers).
+      Create it in `run` around the text/JSON handler.
+- [ ] **5.9 Order + check:** request-ID middleware must be **outside** the logging middleware
+      (so the request log line has the ID). Last wrap = outermost. Make sure the logging middleware
+      uses a `...Context` call with `r.Context()`. Check: one request → every log line from it shares
+      the same `request_id`; two requests → different IDs.
+- Further: OpenTelemetry (`otelhttp`, trace/span IDs via an slog bridge) is the full version of this.
 
 ## Step 6: CSRF protection with `http.CrossOriginProtection`
 
@@ -153,7 +220,7 @@ on SIGTERM, logs on stderr. Best done after Step 5 (logging) and ideally Step 7 
       so set `WORKDIR` so that `static/` is found. Run as a **non-root** user.
 - [ ] **9.6 Config:** no `.env` in the image. Pass `PORT`/`DATABASE_URL` as env vars
       (`docker run -e` / `--env-file`). ⚠️ `main` currently calls `log.Fatalf` if `.env` is missing,
-      so the container would crash at startup. Decide: tolerate a missing file (`errors.Is` +
+      so the container would crash at startup (still true after 5.5: it now logs JSON + `os.Exit(1)`). Decide: tolerate a missing file (`errors.Is` +
       `os.ErrNotExist`), or skip `godotenv` when env vars are already set.
 - [ ] **9.7 Database:** the SQLite file must **not** live inside the image (it'd be lost on every
       rebuild). Mount a **volume** and point `DATABASE_URL` at a path inside it.
@@ -169,6 +236,34 @@ on SIGTERM, logs on stderr. Best done after Step 5 (logging) and ideally Step 7 
 - [ ] Check: `docker build`, `docker run -p 8080:8080 ...`, `curl` a few routes,
       `docker stop` → logs show `shutting down due to: terminated signal received`, then
       `docker ps -a` shows exit code **0**. Restart the container: is the data still there?
+
+## Step 10: Paginate `/movies/`
+
+Not in the article. Replaces the hardcoded `movies[:10]` in `handleAllMovies` (`plan_fix_later.md` #1)
+and the `todo: paginate movies` comment. Independent of Steps 6–9, so it can be done any time after 5.4.
+Touches every layer: SQL → sqlc → handler → templ.
+
+- [ ] **10.1 Read:** "offset pagination vs keyset (cursor) pagination". SQLite docs for `LIMIT` / `OFFSET`.
+      Prediction: why does `OFFSET` get slower on deep pages, and what can go wrong when rows are
+      inserted between two page loads?
+- [ ] **10.2 Decide the approach:** offset (`?page=3`) or keyset (`?after=<last name>`). Write down why.
+      Offset is simpler; keyset scales better and doesn't skip/duplicate rows. Either is fine at this size.
+- [ ] **10.3 Stable order first:** `GetMovies` currently has **no `ORDER BY`**. Why does pagination
+      break without one? Pick a sort that's unique (or add a tiebreaker column).
+- [ ] **10.4 SQL + sqlc:** a new query (or change `GetMovies`) that takes the page size and offset/cursor
+      as parameters. Look at what Go types sqlc generates for the params. Watch the interaction of
+      `LIMIT` with `GROUP BY` + `json_group_array`: are you limiting movies or joined rows?
+      Re-run `sqlc generate`, and update `fakeQuerier` if the `Querier` interface changed.
+- [ ] **10.5 Parse the query string:** `r.URL.Query().Get(...)` + `strconv.Atoi`.
+      Decide: missing param → default; non-number or negative → 400 (log level per your 5.4 rule);
+      huge page size → cap it. Why must the server cap it rather than trust the client?
+- [ ] **10.6 Next / previous links in templ:** how does the page know whether a next page exists?
+      (Look up the "fetch one extra row" trick vs a separate `COUNT(*)` query, and the trade-off.)
+- [ ] **10.7 Edge cases:** empty table, last page, page past the end (empty list or 404?),
+      exactly one full page. Confirm `movies[:10]` is gone and #1 can't come back.
+- [ ] **10.8 Tests:** table-driven tests for the query-string parsing (good, missing, junk, negative, huge).
+      A `fakeQuerier` test for the handler that checks the params passed to the query.
+- [ ] Check: `curl 'localhost:PORT/movies/?page=1'`, then page 2, then a junk value → 400, then a page past the end.
 
 ---
 

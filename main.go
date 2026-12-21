@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,7 +18,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-func run(ctx context.Context, env func(string) string) error {
+func run(ctx context.Context, env func(string) string, logger *slog.Logger) error {
 
 	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -44,7 +44,7 @@ func run(ctx context.Context, env func(string) string) error {
 	}
 
 	dbQueries := database.New(db)
-	s := server.New(dbQueries)
+	s := server.New(logger, dbQueries)
 
 	httpServer := &http.Server{
 		Addr:         ":" + port,
@@ -56,7 +56,7 @@ func run(ctx context.Context, env func(string) string) error {
 
 	errChan := make(chan error, 1)
 	go func() {
-		log.Printf("Serving on port %s\n", port)
+		logger.Info("serving", "port", port)
 		err := httpServer.ListenAndServe()
 		if !errors.Is(err, http.ErrServerClosed) {
 			errChan <- err
@@ -65,13 +65,13 @@ func run(ctx context.Context, env func(string) string) error {
 
 	select {
 	case err = <-errChan:
-		// skipping shutdown context because this only occurs when the server fails to start
+		// skipping shutdown context(shutdownCtx below) because this only occurs when the server fails to start
 		return fmt.Errorf("server error: %w", err)
 	case <-ctx.Done():
 		cancel()
 	}
 
-	log.Printf("shutting down due to: %v\n", context.Cause(ctx))
+	logger.Info("shutting down", "cause", context.Cause(ctx))
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
@@ -81,16 +81,26 @@ func run(ctx context.Context, env func(string) string) error {
 }
 
 func main() {
+	var logger *slog.Logger
+	outputTo := os.Stderr
 	ctx := context.Background()
 
 	err := godotenv.Load()
 	if err != nil {
-		log.Fatalf("error loading .env file: %s", err.Error())
+		logger = slog.New(slog.NewJSONHandler(outputTo, nil))
+		logger.Error("unable to load env", "error", err)
+		os.Exit(1)
 	}
 
-	err = run(ctx, os.Getenv)
+	if os.Getenv("LOG_OUTPUT") == "text" {
+		logger = slog.New(slog.NewTextHandler(outputTo, nil))
+	} else {
+		logger = slog.New(slog.NewJSONHandler(outputTo, nil))
+	}
+
+	err = run(ctx, os.Getenv, logger)
 	if err != nil {
-		fmt.Fprintf(os.Stdout, "%s\n", err)
+		logger.ErrorContext(ctx, "error returned from run()", "error", err)
 		os.Exit(1)
 	}
 }

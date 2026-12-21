@@ -13,6 +13,8 @@ what to research, not a solution.
   is out of range and the request panics.
 - **Research:** Go slice bounds rules. The `todo: paginate movies` comment
   above the handler is related, since pagination would replace the hardcoded 10.
+- **Plan:** full fix is Step 10 (pagination) in `plan_http_refactor.md`. A quick bounds guard
+  is fine in the meantime.
 - [ ] Fixed
 
 ### 2. Register redirect re-sends the POST (308) → 405
@@ -42,7 +44,7 @@ what to research, not a solution.
   debugging, but it leaks internals and confuses users.
 - **Research:** log the detailed error on the server side and return a generic message
   (ties in with `log/slog` in Step 5).
-- [ ] Fixed
+- [x] Fixed (Step 5.4, all handlers log the error and send a generic 500; commit f0289de)
 
 ### 5. Usernames can collide with fixed routes
 - **Where:** `internal/server/routes.go`, where `GET /{userName}` sits next to
@@ -60,7 +62,7 @@ what to research, not a solution.
   "Not found" should be **404**, and only real DB failures should be 500.
 - **Research:** `errors.Is` with `sql.ErrNoRows`. `handlePostRegisterUser` already
   does this, so use it as your example. Also: should the 404 page be a templ page rather than plain text?
-- [ ] Fixed
+- [x] Fixed (Step 5.4, commit f0289de; 404 is still plain text, not a templ page)
 
 ### 7. Send logs to stderr, not stdout
 - **Where:** `internal/server/middleware.go` (`fmt.Printf` request logs), `main.go` / `run`
@@ -72,4 +74,19 @@ what to research, not a solution.
   unless you've changed that. Check with `go run . 2>/dev/null` (shows only stdout).
 - **When:** Step 5 of `plan_http_refactor.md`, when switching to `log/slog`. Choose the output
   when creating the logger, and pass `stderr` into `run` as an `io.Writer` (as the article does).
-- [ ] Fixed
+- [x] Fixed (Step 5.5, 2026-12-17; `main` builds the logger on stderr and passes `*slog.Logger` to `run`
+  instead of an `io.Writer`, a change from the article)
+
+### 8. Movie names are unescaped twice
+- **Where:** `internal/server/handle_movie.go`, `handleSingleMovie`, the `url.PathUnescape` call
+- **What happens:** `ServeMux` already unescapes `{movieName}` before the handler runs
+  (`/movies/The%20Matrix` → `PathValue` is `"The Matrix"`). The handler unescapes again. Harmless
+  for most titles, but a title containing `%` breaks: `/movies/100%25` → `PathValue` `"100%"` →
+  `PathUnescape` fails → **400**.
+- **Why tests missed it:** the handler tests call the handler directly and set an *escaped* path value
+  by hand with `SetPathValue`, which the real mux never does. Only a test through a mux catches it
+  (Step 7, router-level tests).
+- **Research:** `net/http` `ServeMux` docs, how wildcard segments are matched and decoded.
+  Then decide what the handler still needs to do with the name.
+- **Test:** `TestSingleMovieThroughMuxPercentInTitle` in `handle_movie_test.go` (no longer skipped).
+- [x] Fixed (Step 5.5b, 2026-12-20, commit 8963ef4)
