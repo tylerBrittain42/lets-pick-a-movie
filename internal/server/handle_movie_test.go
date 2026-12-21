@@ -33,8 +33,8 @@ func TestSingleMovieFound(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/movies/The%20Matrix", nil)
 	// The handler is called directly (no mux), so the path value must be set by hand.
-	// Set the raw escaped form, because that's what the handler expects to unescape.
-	req.SetPathValue("movieName", "The%20Matrix")
+	// Set the decoded form, because the real mux decodes wildcards before the handler runs.
+	req.SetPathValue("movieName", "The Matrix")
 
 	w := httptest.NewRecorder()
 
@@ -62,22 +62,15 @@ func TestSingleMovieRejected(t *testing.T) {
 		wantGetMovie bool
 	}{
 		{
-			name:         "invalid escape sequence",
-			pathValue:    "%zz",
-			fake:         &fakeQuerier{},
-			wantStatus:   http.StatusBadRequest,
-			wantGetMovie: false,
-		},
-		{
 			name:         "movie not in the database",
-			pathValue:    "Not%20A%20Movie",
+			pathValue:    "Not A Movie",
 			fake:         &fakeQuerier{getMovieErr: sql.ErrNoRows},
 			wantStatus:   http.StatusNotFound,
 			wantGetMovie: true,
 		},
 		{
 			name:      "GetMovie fails with a real database error",
-			pathValue: "The%20Matrix",
+			pathValue: "The Matrix",
 			// any error other than sql.ErrNoRows means the lookup itself broke
 			fake:         &fakeQuerier{getMovieErr: errors.New("database is locked")},
 			wantStatus:   http.StatusInternalServerError,
@@ -141,7 +134,7 @@ func TestSingleMovieRenderError(t *testing.T) {
 			fake := &fakeQuerier{getMovieRow: database.GetMovieRow{Name: "The Matrix", Year: 1999}}
 
 			req := httptest.NewRequest(http.MethodGet, "/movies/The%20Matrix", nil)
-			req.SetPathValue("movieName", "The%20Matrix")
+			req.SetPathValue("movieName", "The Matrix")
 			if tc.cancelCtx {
 				ctx, cancel := context.WithCancel(req.Context())
 				cancel()
@@ -166,11 +159,7 @@ func TestSingleMovieRenderError(t *testing.T) {
 	}
 }
 
-// Known bug: the real ServeMux already unescapes path wildcards, so
-// handleSingleMovie unescapes twice. A title containing "%" breaks.
-// This test goes through a real mux to show it. Remove the Skip once fixed.
 func TestSingleMovieThroughMuxPercentInTitle(t *testing.T) {
-	t.Skip("known bug: PathValue is already unescaped, so the handler double-unescapes")
 
 	fake := &fakeQuerier{getMovieRow: database.GetMovieRow{Name: "100%", Year: 2000}}
 

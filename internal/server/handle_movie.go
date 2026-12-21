@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/url"
 
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/database"
 	"github.com/tylerBrittain42/lets-pick-a-movie/internal/pageTemplate"
@@ -16,20 +15,14 @@ func handleSingleMovie(logger *slog.Logger, queries database.Querier) http.Handl
 	return http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
 			name := r.PathValue("movieName")
-			unescaped, err := url.PathUnescape(name)
-			if err != nil {
-				logger.WarnContext(r.Context(), "unable to handle escape characters", "error", err, "name", name)
-				http.Error(w, "invalid movie name", http.StatusBadRequest)
-				return
-			}
 
-			movie, err := queries.GetMovie(r.Context(), unescaped)
+			movie, err := queries.GetMovie(r.Context(), name)
 			if errors.Is(err, sql.ErrNoRows) {
-				logger.WarnContext(r.Context(), "search for uncatalogued movie", "name", unescaped)
+				logger.WarnContext(r.Context(), "search for uncatalogued movie", "name", name)
 				http.Error(w, "page does not exist for this movie", http.StatusNotFound)
 				return
 			} else if err != nil {
-				logger.ErrorContext(r.Context(), "unable to access movie data", "error", err, "name", unescaped)
+				logger.ErrorContext(r.Context(), "unable to access movie data", "error", err, "name", name)
 				http.Error(w, "unable to access movie data", http.StatusInternalServerError)
 				return
 			}
@@ -37,11 +30,11 @@ func handleSingleMovie(logger *slog.Logger, queries database.Querier) http.Handl
 			// already be sent. Logging is the only option left; no http.Error.
 			err = pageTemplate.PageMovie(movie).Render(r.Context(), w)
 			if errors.Is(err, context.Canceled) {
-				logger.InfoContext(r.Context(), "client disconnected during render", "name", unescaped)
+				logger.InfoContext(r.Context(), "client disconnected during render", "name", name)
 				return
 			}
 			if err != nil {
-				logger.ErrorContext(r.Context(), "unable to render movie page", "error", err, "name", unescaped)
+				logger.ErrorContext(r.Context(), "unable to render movie page", "error", err, "name", name)
 				return
 			}
 		})
