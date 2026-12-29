@@ -1,4 +1,4 @@
-# Claude Feedback: Frontend ↔ Backend Architecture
+# Frontend ↔ Backend Architecture
 
 Notes from a design discussion (2026-10-21).
 
