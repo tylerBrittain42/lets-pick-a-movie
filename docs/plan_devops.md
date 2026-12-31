@@ -26,10 +26,19 @@ small and move on. D6-D9 (observability, Terraform, Kubernetes, incidents) are t
 
 ## D1: Make CI a real gate
 
-- [ ] **D1.1** Add checks: `go vet`, a `gofmt` check, `go test -race`, `go build`.
+- [x] **D1.1** Add checks: `go vet`, a `gofmt` check, `go test -race`, `go build`.
       Which of these can fail while the others pass?
-- [ ] **D1.2** Generated code check: regenerate templ and sqlc output in CI and fail if the
+- [x] **D1.2** Generated code check: regenerate templ and sqlc output in CI and fail if the
       result differs from what's committed. (Look up `git diff --exit-code`.)
+- [x] **D1.2a** Map CI dependencies.
+  - Draw how `templ` and `sqlc` turn templates, SQL queries, and the schema into Go files.
+    Show where the build uses those files.
+  - Draw what each PR job needs. Show which jobs can run in parallel.
+    Mark which steps share a checkout and which checks must pass before merge.
+  - Sketch the graph with the generated files left out of Git. Identify which jobs
+    must wait for generation and how they get the generated files.
+  - Check your graph. Explain the difference between a job that needs another job's
+    output and two jobs that must both pass before merge.
 - [ ] **D1.3** Vulnerability scan: `govulncheck`. Should a finding block a merge or only warn?
 - [ ] **D1.4** Read the Go version from `go.mod` instead of repeating it (`setup-go` docs, `go-version-file`).
 - [ ] **D1.5** Also run on pushes to `main`. Why, if the PR already passed?

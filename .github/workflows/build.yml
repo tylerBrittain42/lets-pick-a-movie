@@ -5,13 +5,35 @@ on:
     branches: ["main"]
 
 jobs:
-  build:
+  generated_sql_check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: sqlc-dev/setup-sqlc@v5
+        with:
+          sqlc-version: "1.32.0"
+      - run: sqlc diff
+
+  generated_tmpl_check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.1"
+      - run: |
+          go tool templ generate
+          git diff --exit-code
+
+  build:
+    needs: [generated_sql_check, generated_tmpl_check]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: "1.27.1"
 
@@ -19,7 +41,7 @@ jobs:
         run: go build -v
 
       - name: Upload binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: binary
           path: lets-pick-a-movie
