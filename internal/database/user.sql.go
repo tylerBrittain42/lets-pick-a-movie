@@ -12,8 +12,7 @@ import (
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (name, password)
 VALUES (?, ?)
-RETURNING id,
-    name
+RETURNING id, name
 `
 
 type CreateUserParams struct {
@@ -34,10 +33,11 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id,
-    name
+SELECT
+  id,
+  name
 FROM users
-where UPPER(name) = UPPER(?1)
+WHERE upper(name) = upper(?1)
 `
 
 type GetUserRow struct {
