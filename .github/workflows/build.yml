@@ -8,8 +8,8 @@ jobs:
   generated_sql_check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: sqlc-dev/setup-sqlc@v3
+      - uses: actions/checkout@v5
+      - uses: sqlc-dev/setup-sqlc@v5
         with:
           sqlc-version: "1.32.0"
       - run: sqlc diff
@@ -17,13 +17,12 @@ jobs:
   generated_tmpl_check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: "1.27.1"
       - run: |
-          go get -tool github.com/a-h/templ/cmd/templ@v0.3.1100
           go tool templ generate
           git diff --exit-code
 
@@ -31,10 +30,10 @@ jobs:
     needs: [generated_sql_check, generated_tmpl_check]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: "1.27.1"
 
@@ -42,7 +41,7 @@ jobs:
         run: go build -v
 
       - name: Upload binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: binary
           path: lets-pick-a-movie

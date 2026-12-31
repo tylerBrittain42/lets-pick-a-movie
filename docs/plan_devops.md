@@ -28,9 +28,9 @@ small and move on. D6-D9 (observability, Terraform, Kubernetes, incidents) are t
 
 - [x] **D1.1** Add checks: `go vet`, a `gofmt` check, `go test -race`, `go build`.
       Which of these can fail while the others pass?
-- [ ] **D1.2** Generated code check: regenerate templ and sqlc output in CI and fail if the
+- [x] **D1.2** Generated code check: regenerate templ and sqlc output in CI and fail if the
       result differs from what's committed. (Look up `git diff --exit-code`.)
-- [ ] **D1.2a** Map CI dependencies.
+- [x] **D1.2a** Map CI dependencies.
   - Draw how `templ` and `sqlc` turn templates, SQL queries, and the schema into Go files.
     Show where the build uses those files.
   - Draw what each PR job needs. Show which jobs can run in parallel.
