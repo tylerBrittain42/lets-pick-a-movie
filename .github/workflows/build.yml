@@ -14,7 +14,19 @@ jobs:
           sqlc-version: "1.32.0"
       - run: sqlc diff
 
-  # generated_tmpl_check:
+  generated_tmpl_check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.1"
+      - run: |
+          go get -tool github.com/a-h/templ/cmd/templ@v0.3.1100
+          go tool templ generate
+          git diff --exit-code
+
   build:
     # needs:
     # -
