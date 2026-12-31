@@ -1,10 +1,11 @@
 -- name: CreateUser :one
 INSERT INTO users (name, password)
 VALUES (?, ?)
-RETURNING id,
-    name;
+RETURNING id, name;
+
 -- name: GetUser :one
-SELECT id,
-    name
+SELECT
+  id,
+  name
 FROM users
-where UPPER(name) = UPPER(sqlc.arg(username));
+WHERE upper(name) = upper(@username);
