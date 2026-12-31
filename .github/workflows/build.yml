@@ -28,8 +28,7 @@ jobs:
           git diff --exit-code
 
   build:
-    # needs:
-    # -
+    needs: [generated_sql_check, generated_tmpl_check]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
